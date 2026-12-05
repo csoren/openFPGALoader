@@ -9,6 +9,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <unistd.h>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -65,7 +66,14 @@ UsbBlaster::~UsbBlaster()
 			if (flush() < 0)
 				printError("UsbBlaster DTOR: failed to flush before reset");
 		}
-		_in_buf[_nb_bit++] = 0;
+		/* Upstream appended 0 here; but 0 pulses the (1<<5) control bit
+		 * low and the next idle byte (DEFAULT, 0x2c|...) raises it again:
+		 * that rising edge is nCONFIG releasing, which makes boards with a
+		 * config PROM start a fresh load from flash, replacing the SRAM
+		 * image. The Quartus programmer instead ends every session with
+		 * 0x1e (usbmon capture) = DEFAULT minus bit5, leaving that line
+		 * asserted-low for good. Replicate that. */
+		_in_buf[_nb_bit++] = 0x1e;
 	}
 	if (flush() < 0)
 		printError("UsbBlaster DTOR: failed to flush");
@@ -564,9 +572,28 @@ UsbBlasterI::UsbBlasterI(uint16_t pid)
 		printWarn("UsbBlaster: failed to flush FT245 FIFO");
 }
 
+bool ofl_hold_cable = false;
+
 UsbBlasterI::~UsbBlasterI()
 {
-	ftdi_usb_close(_ftdi);
+	/* Replicate the exact idle byte the Quartus programmer leaves on the
+	 * wire before exiting (captured via usbmon: ..., 3e3f3e.., 1e):
+	 * bit5 dropped vs openFPGALoader's DEFAULT byte. With bit5 kept high
+	 * (all tool sessions do) boards with a config PROM replace the SRAM
+	 * image with a flash reload right after detach; 0x1e keeps it alive. */
+	uint8_t safe = 0x1e;
+	ftdi_write_data(_ftdi, &safe, 1);
+	usleep(10000);
+	if (ofl_hold_cable) {
+		/* This clone's outputs go tri-state when the host detaches, so
+		 * actively hold the pins (as Quartus does while its programmer
+		 * window is open) until interrupted. */
+		printSuccess("Holding config pins deasserted; Ctrl-C releases (board reloads from flash)");
+		while (true)
+			sleep(1);
+	}
+	libusb_close(_ftdi->usb_dev);
+	_ftdi->usb_dev = NULL;   /* keep ftdi_free() from closing it twice */
 	ftdi_free(_ftdi);
 }
 

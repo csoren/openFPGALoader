@@ -35,6 +35,12 @@ class UsbBlaster_ll {
 			uint8_t *rd_buf, int rd_len) = 0;
 };
 
+/* When true, ~UsbBlasterI keeps the cable attached after programming and
+ * actively holds nCONFIG/nTRST deasserted (like the Quartus GUI staying
+ * open) until the process is interrupted; releasing lets the pins float,
+ * which makes flash-based boards reload their image. Set from main(). */
+extern bool ofl_hold_cable;
+
 /*!
  * \file UsbBlaster.hpp
  * \class UsbBlaster

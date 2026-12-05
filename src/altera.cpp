@@ -152,7 +152,13 @@ void Altera::programMem(RawParser &_bit)
 	 */
 	_jtag->shiftDR(tx, rx, 864, Jtag::RUN_TEST_IDLE);
 	/* TBD -> something to check */
-	/* SIR 10 TDI (003); */
+	/* SIR 10 TDI (003) = PULSE_NCONFIG: restarts the configuration logic,
+	 * which on boards with a config PROM reloads the image from flash and
+	 * throws away the SRAM image just written. Quartus' own .sof JTAG flow
+	 * does not end with this pulse. Honour --skip-reset here too. */
+	if (_skip_reset) {
+		printInfo("Skip PULSE_NCONFIG after SRAM load (device keeps running the SRAM image)");
+	} else {
 	*reinterpret_cast<uint16_t *>(cmd) = 0x003;
 	_jtag->shiftIR(cmd, NULL, IRLENGTH, Jtag::PAUSE_IR);
 	/* RUNTEST 49152 TCK; */
@@ -161,6 +167,7 @@ void Altera::programMem(RawParser &_bit)
 	/* RUNTEST 512 TCK; */
 	_jtag->set_state(Jtag::RUN_TEST_IDLE);
 	_jtag->toggleClk(512);
+	}
 	 /* SIR 10 TDI (3FF); */
 	*reinterpret_cast<uint16_t *>(cmd) = BYPASS;
 	_jtag->shiftIR(cmd, NULL, IRLENGTH, Jtag::PAUSE_IR);

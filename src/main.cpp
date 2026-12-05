@@ -97,6 +97,7 @@ struct arguments {
 	bool spi;
 	bool dfu;
 	bool passive_serial;
+	bool hold_config;
 	std::string file_type;
 	std::string fpga_part;
 	std::string bridge_path;
@@ -161,8 +162,8 @@ int main(int argc, char **argv)
 			false,   false,  false,        false,  false,
 			0, "", "", "", "-", "", -1,
 			-1, 0, false, "-", false, false, false, false, Device::PRG_NONE, false,
-			/* spi dfu   passive_serial file_type fpga_part bridge_path probe_firmware */
-			false, false, false,          "",       "",       "",         "",
+			/* spi dfu   passive_serial hold_config file_type fpga_part bridge_path probe_firmware */
+			false, false, false,       false,        "",       "",       "",         "",
 			/* index_chain file_size target_flash external_flash spi_flash_type altsetting */
 			-1,            0,        "primary",   false,         true,          -1,
 			/* vid, pid, index bus_addr, device_addr */
@@ -388,6 +389,7 @@ int main(int argc, char **argv)
 	/* ------------------------------ */
 	/* USB-Blaster passive serial mode */
 	/* ------------------------------ */
+	ofl_hold_cable = args.hold_config;
 	if (args.passive_serial) {
 #ifdef ENABLE_USBBLASTER
 		if (cable.type != MODE_USBBLASTER) {
@@ -977,6 +979,8 @@ int parse_opt(int argc, char **argv, struct arguments *args,
 			("dfu",   "DFU mode", cxxopts::value<bool>(args->dfu))
 			("passive-serial", "USB-Blaster passive serial mode",
 				cxxopts::value<bool>(args->passive_serial))
+			("hold-config", "after programming, keep cable + config pins held until Ctrl-C",
+				cxxopts::value<bool>(args->hold_config))
 			("dump-flash",  "Dump flash mode")
 			("bulk-erase",   "Bulk erase flash",
 				cxxopts::value<bool>(args->bulk_erase_flash))
