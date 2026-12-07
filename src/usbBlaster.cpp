@@ -523,30 +523,34 @@ UsbBlasterI::UsbBlasterI(uint16_t pid)
 	if (_ftdi == NULL)
 		throw std::runtime_error("open_device: failed to initialize ftdi");
 
-	 ret = ftdi_usb_open(_ftdi, 0x09fb, pid);
-	if (ret < 0) {
-		fprintf(stderr, "unable to open ftdi device: %d (%s)\n",
-			ret, ftdi_get_error_string(_ftdi));
-		ftdi_free(_ftdi);
-		throw std::exception();
-	}
+	if (ofl_skip_vendor_requests) {
+		openWithoutVendorRequests(pid);
+	} else {
+		ret = ftdi_usb_open(_ftdi, 0x09fb, pid);
+		if (ret < 0) {
+			fprintf(stderr, "unable to open ftdi device: %d (%s)\n",
+				ret, ftdi_get_error_string(_ftdi));
+			ftdi_free(_ftdi);
+			throw std::exception();
+		}
 
-	ret = ftdi_usb_reset(_ftdi);
-	if (ret < 0) {
-		fprintf(stderr, "Error reset: %d (%s)\n",
-			ret, ftdi_get_error_string(_ftdi));
-		ftdi_usb_close(_ftdi);
-		ftdi_free(_ftdi);
-		throw std::exception();
-	}
+		ret = ftdi_usb_reset(_ftdi);
+		if (ret < 0) {
+			fprintf(stderr, "Error reset: %d (%s)\n",
+				ret, ftdi_get_error_string(_ftdi));
+			ftdi_usb_close(_ftdi);
+			ftdi_free(_ftdi);
+			throw std::exception();
+		}
 
-	ret = ftdi_set_latency_timer(_ftdi, 2);
-	if (ret < 0) {
-		fprintf(stderr, "Error set latency timer: %d (%s)\n",
-			ret, ftdi_get_error_string(_ftdi));
-		ftdi_usb_close(_ftdi);
-		ftdi_free(_ftdi);
-		throw std::exception();
+		ret = ftdi_set_latency_timer(_ftdi, 2);
+		if (ret < 0) {
+			fprintf(stderr, "Error set latency timer: %d (%s)\n",
+				ret, ftdi_get_error_string(_ftdi));
+			ftdi_usb_close(_ftdi);
+			ftdi_free(_ftdi);
+			throw std::exception();
+		}
 	}
 
 	/* Force flush internal FT245 internal buffer */
@@ -573,6 +577,35 @@ UsbBlasterI::UsbBlasterI(uint16_t pid)
 }
 
 bool ofl_hold_cable = false;
+bool ofl_skip_vendor_requests = false;
+
+/* Open the cable the way ftdi_usb_open() does, minus its vendor requests
+ * (SIO reset + baud rate), and leave the latency timer alone: only the bulk
+ * endpoints are used afterwards.  ftdi_new() has already set up interface A
+ * (endpoints, read buffer); the FT245 behind a USB-Blaster is full speed,
+ * so packets are 64 bytes. */
+void UsbBlasterI::openWithoutVendorRequests(uint16_t pid)
+{
+	libusb_device_handle *dev = libusb_open_device_with_vid_pid(
+			_ftdi->usb_ctx, 0x09fb, pid);
+	if (dev == NULL) {
+		fprintf(stderr, "unable to open USB-Blaster %04x:%04x\n",
+			0x09fb, pid);
+		ftdi_free(_ftdi);
+		throw std::exception();
+	}
+	libusb_set_auto_detach_kernel_driver(dev, 1);
+	int ret = libusb_claim_interface(dev, _ftdi->interface);
+	if (ret < 0) {
+		fprintf(stderr, "unable to claim USB-Blaster interface: %s\n",
+			libusb_error_name(ret));
+		libusb_close(dev);
+		ftdi_free(_ftdi);
+		throw std::exception();
+	}
+	_ftdi->usb_dev = dev;
+	_ftdi->max_packet_size = 64;
+}
 
 UsbBlasterI::~UsbBlasterI()
 {

@@ -981,6 +981,10 @@ int parse_opt(int argc, char **argv, struct arguments *args,
 				cxxopts::value<bool>(args->passive_serial))
 			("hold-config", "after programming, keep cable + config pins held until Ctrl-C",
 				cxxopts::value<bool>(args->hold_config))
+			("skip-vendor-requests", "USB-Blaster I: open the cable without "
+				"FTDI vendor requests (reset, baud rate, latency); saves "
+				"~2 s on clones that answer them slowly",
+				cxxopts::value<bool>(ofl_skip_vendor_requests))
 			("dump-flash",  "Dump flash mode")
 			("bulk-erase",   "Bulk erase flash",
 				cxxopts::value<bool>(args->bulk_erase_flash))

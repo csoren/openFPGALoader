@@ -41,6 +41,13 @@ class UsbBlaster_ll {
  * which makes flash-based boards reload their image. Set from main(). */
 extern bool ofl_hold_cable;
 
+/* When true, UsbBlasterI opens the cable with plain libusb and skips the
+ * FTDI vendor control requests (SIO reset, baud rate, latency timer) that
+ * libftdi and the constructor would otherwise send.  Some USB-Blaster
+ * clones take 0.5 s to answer each of them and ignore them anyway, so this
+ * cuts ~2 s off every session.  Set from --skip-vendor-requests. */
+extern bool ofl_skip_vendor_requests;
+
 /*!
  * \file UsbBlaster.hpp
  * \class UsbBlaster
@@ -136,6 +143,7 @@ class UsbBlasterI: public UsbBlaster_ll {
 		int write(uint8_t *wr_buf, int wr_len,
 				uint8_t *rd_buf, int rd_len) override;
 	private:
+		void openWithoutVendorRequests(uint16_t pid);
 		struct ftdi_context *_ftdi; /*!< ftdi_context */
 };
 #endif
